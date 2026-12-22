@@ -1500,6 +1500,7 @@ SELECT
 	SCHEMA_NAME(tab2.[schema_id]) AS [principal_table_schema],
 	[tab2].name AS [principal_table_name],
 	[f].[delete_referential_action_desc],
+	[f].[update_referential_action_desc],
     [f].[is_disabled],
 	[f].[is_not_trusted],
     [col1].[name] AS [column_name],
@@ -1531,6 +1532,7 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                     PrincipalTableSchema: c.GetValueOrDefault<string>("principal_table_schema"),
                     PrincipalTableName: c.GetValueOrDefault<string>("principal_table_name"),
                     OnDeleteAction: c.GetValueOrDefault<string>("delete_referential_action_desc"),
+                    OnUpdateAction: c.GetValueOrDefault<string>("update_referential_action_desc"),
                     IsDisabled: c.GetFieldValue<bool>("is_disabled"),
                     IsNotTrusted: c.GetFieldValue<bool>("is_not_trusted")))
                 .OrderBy(g => g.Key.IsDisabled)
@@ -1542,6 +1544,7 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                 var principalTableSchema = foreignKeyGroup.Key.PrincipalTableSchema;
                 var principalTableName = foreignKeyGroup.Key.PrincipalTableName;
                 var onDeleteAction = foreignKeyGroup.Key.OnDeleteAction;
+                var onUpdateAction = foreignKeyGroup.Key.OnUpdateAction;
 
                 if (principalTableName == null)
                 {
@@ -1579,6 +1582,7 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                     Name = fkName,
                     PrincipalTable = principalTable,
                     OnDelete = ConvertToReferentialAction(onDeleteAction),
+                    OnUpdate = ConvertToReferentialAction(onUpdateAction),
                     IsConstrained = !foreignKeyGroup.Key.IsDisabled && !foreignKeyGroup.Key.IsNotTrusted
                 };
 
@@ -1726,8 +1730,8 @@ ORDER BY [table_schema], [table_name], [tr].[name];
     private static string DisplayName(string? schema, string name)
         => (!string.IsNullOrEmpty(schema) ? schema + "." : "") + name;
 
-    private static ReferentialAction? ConvertToReferentialAction(string? onDeleteAction)
-        => onDeleteAction switch
+    private static ReferentialAction? ConvertToReferentialAction(string? referentialAction)
+        => referentialAction switch
         {
             "NO_ACTION" => ReferentialAction.NoAction,
             "CASCADE" => ReferentialAction.Cascade,
