@@ -3909,38 +3909,58 @@ CREATE TABLE DefaultComputedValues (
                 "CREATE DEFAULT dbo.BoundColumnDefault AS (0);",
                 "CREATE DEFAULT dbo.BoundTypeDefault AS (1);",
                 "CREATE TYPE dbo.BoundDefaultType FROM int;",
-                "EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaultType';",
+                "CREATE TABLE dbo.BeforeBindingBoundDefaults (BeforeBinding dbo.BoundDefaultType NOT NULL);",
+                "EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaultType', 'futureonly';",
                 @"
 CREATE TABLE dbo.BoundDefaults (
+    Id int IDENTITY PRIMARY KEY,
     BoundColumn int NOT NULL,
+    NumericBound int NOT NULL,
     BoundTypeColumn dbo.BoundDefaultType NOT NULL
 );
-EXEC sp_bindefault N'dbo.BoundColumnDefault', N'dbo.BoundDefaults.BoundColumn';"
+EXEC sp_bindefault N'dbo.BoundColumnDefault', N'dbo.BoundDefaults.BoundColumn';
+EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaults.NumericBound';"
             ],
             [],
             [],
             (dbModel, scaffoldingFactory) =>
             {
-                var columns = dbModel.Tables.Single().Columns;
-                foreach (var columnName in new[] { "BoundColumn", "BoundTypeColumn" })
+                var columns = dbModel.Tables.Single(t => t.Name == "BoundDefaults").Columns;
+                foreach (var columnName in new[] { "BoundColumn", "NumericBound", "BoundTypeColumn" })
                 {
                     var column = columns.Single(c => c.Name == columnName);
                     Assert.Equal(ValueGenerated.OnAdd, column.ValueGenerated);
                     Assert.Null(column.DefaultValueSql);
                 }
 
+                Assert.Equal(ValueGenerated.OnAdd, columns.Single(c => c.Name == "Id").ValueGenerated);
+
+                var beforeBindingColumn = dbModel.Tables.Single(t => t.Name == "BeforeBindingBoundDefaults")
+                    .Columns.Single(c => c.Name == "BeforeBinding");
+                Assert.Null(beforeBindingColumn.ValueGenerated);
+
                 var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
-                foreach (var propertyName in new[] { "BoundColumn", "BoundTypeColumn" })
+                foreach (var propertyName in new[] { "BoundColumn", "NumericBound", "BoundTypeColumn" })
                 {
-                    var property = model.GetEntityTypes().Single().FindProperty(propertyName);
+                    var property = model.GetEntityTypes().Single(e => e.GetTableName() == "BoundDefaults").FindProperty(propertyName);
                     Assert.NotNull(property);
                     Assert.Equal(ValueGenerated.OnAdd, property.ValueGenerated);
                     Assert.Null(property.GetDefaultValueSql());
                 }
+
+                var entity = model.GetEntityTypes().Single(e => e.GetTableName() == "BoundDefaults");
+                Assert.Null(entity.FindProperty("Id")?[SqlServerAnnotationNames.ValueGenerationStrategy]);
+                Assert.Equal(
+                    SqlServerValueGenerationStrategy.None,
+                    entity.FindProperty("NumericBound")?[SqlServerAnnotationNames.ValueGenerationStrategy]);
+                var beforeBindingEntity = model.GetEntityTypes()
+                    .Single(e => e.GetTableName() == "BeforeBindingBoundDefaults");
+                Assert.Equal(ValueGenerated.Never, beforeBindingEntity.FindProperty("BeforeBinding")?.ValueGenerated);
             },
             @"
 EXEC sp_unbindefault N'dbo.BoundDefaults.BoundColumn';
 DROP TABLE dbo.BoundDefaults;
+DROP TABLE dbo.BeforeBindingBoundDefaults;
 EXEC sp_unbindefault N'dbo.BoundDefaultType';
 DROP TYPE dbo.BoundDefaultType;
 DROP DEFAULT dbo.BoundColumnDefault;
